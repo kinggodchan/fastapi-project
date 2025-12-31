@@ -1,0 +1,134 @@
+# --- 0. MySQL: Database Deployment & Service ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mysql
+spec:
+  selector:
+    matchLabels:
+      app: mysql
+  template:
+    metadata:
+      labels:
+        app: mysql
+    spec:
+      containers:
+      - name: mysql
+        image: mysql:8.0
+        env:
+        - name: MYSQL_ROOT_PASSWORD
+          value: "P@ssw0rd"
+        - name: MYSQL_DATABASE
+          value: "fastapi_db"
+        - name: MYSQL_USER
+          value: "test01"
+        - name: MYSQL_PASSWORD
+          value: "P@ssw0rd"
+        ports:
+        - containerPort: 3306
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+spec:
+  selector:
+    app: mysql
+  ports:
+  - port: 3306
+    targetPort: 3306
+---
+# --- 1. Backend: FastAPI Deployment & Service ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fastapi-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fastapi-backend
+  template:
+    metadata:
+      labels:
+        app: fastapi-backend
+    spec:
+      containers:
+      - name: backend
+        # DB 주소가 수정된 v1.0.1 이미지를 사용해야 합니다.
+        image: ghcr.io/kinggodchan/fastapi-backend:v1.0.2
+        ports:
+        - containerPort: 8000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fastapi-backend
+spec:
+  selector:
+    app: fastapi-backend
+  ports:
+  - protocol: TCP
+    port: 8000
+    targetPort: 8000
+---
+# --- 2. Frontend: Nginx Deployment & Service ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+      - name: frontend
+        image: ghcr.io/kinggodchan/frontend:v1.0.1
+        ports:
+        - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+spec:
+  selector:
+    app: frontend
+  ports:
+  - protocol: TCP
+    port: 80
+    targetPort: 80
+---
+# --- 3. Ingress: Routing Setup ---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: fastcgi-ingress
+  annotations:
+    kubernetes.io/ingress.class: "nginx" # 구버전 호환용
+    nginx.ingress.kubernetes.io/rewrite-target: /$1
+spec:
+  ingressClassName: nginx  # <--- 이 부분을 반드시 추가하세요!
+  rules:
+  - http:
+      paths:
+      - path: /api/(.*)
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: fastapi-backend
+            port:
+              number: 8000
+      - path: /?(.*)
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: frontend
+            port:
+              number: 80
